@@ -202,3 +202,7 @@ docker compose start backend mlflow
 
 `backup/` holds personal data (your profile, applications, labels): keep it off git and
 off shared drives.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
