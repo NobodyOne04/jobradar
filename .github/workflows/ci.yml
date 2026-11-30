@@ -28,7 +28,7 @@ jobs:
              ! files="$(git diff --name-only "$BASE" "$HEAD")"; then
             echo "code=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          if printf '%s\n' "$files" | grep -vE '(\.md$|^docs/|^LICENSE$)' | grep -q .; then
+          if printf '%s\n' "$files" | grep -vE '(\.md$|^LICENSE$)' | grep -q .; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
             echo "code=false" >> "$GITHUB_OUTPUT"
