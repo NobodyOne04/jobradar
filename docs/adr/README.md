@@ -21,3 +21,4 @@ Matcher-internal decisions live in `jobradar-matcher/docs/adr/`.
 | [0013](0013-feed-sources.adr) | Feed sources: Jobicy, Remote OK, Remotive, Dev Global Jobs; closed after 30 days unseen | Accepted |
 | [0014](0014-more-ats-sources.adr) | More company boards: SmartRecruiters, Workable, Recruitee, Personio, Breezy, Teamtailor, Rippling | Accepted |
 | [0015](0015-profile-schema-v2.adr) | Profile schema v2: target roles, languages, relocation, remote regions | Accepted |
+| [0016](0016-clean-architecture-layering.adr) | Clean Architecture layering: domain, use cases, adapters; supersedes the layout of 0002 | Proposed |

@@ -16,7 +16,7 @@ framework should hide the SQL or the HTTP layer.
 **Toolchain.** Go 1.27 (the current stable; 1.27.3 is installed locally). The `go` line in
 `go.mod` is bumped on purpose, in its own PR.
 
-**Layout** (the module is at the repo root, see [0001](0001-two-repos-pinned-matcher.adr)):
+**Layout** (the module is at the repo root, see [0001](0001-two-repos-pinned-matcher.adr)). The package layout and dependency direction below are superseded by [0016](0016-clean-architecture-layering.adr) once it is Accepted:
 - `cmd/jobradar/main.go` has two subcommands:
   - `serve`: the API, the scheduler and the matching loop.
   - `migrate up|down|status`.

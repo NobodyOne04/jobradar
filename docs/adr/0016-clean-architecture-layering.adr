@@ -1,0 +1,108 @@
+# 0016. Clean Architecture layering: domain, use cases, adapters, wiring
+
+- Status: Proposed
+- Date: 2026-12-07
+
+The backend moves to four layers with dependencies pointing inward: domain, use cases,
+adapters, and the `main` wiring. The business rules stop importing sqlc, pgx, `net/http` and
+Prometheus, so they can be tested without a database and a storage or API change no longer
+reaches them. It is a structural change only: behaviour, the HTTP JSON and the contracts
+stay as they are. It supersedes the layout and dependency-direction part of
+[0002](0002-go-backend-stack.adr).
+
+## Technical details
+
+**Problem.** [0002](0002-go-backend-stack.adr) fixed the layout `api` → domain packages →
+`store`. In practice the domain packages are not independent of the store:
+- `applications`, `profiles`, `ingest` and `matching` import `internal/store` and `pgx`, open
+  their own transactions (`pgxpool.Pool` fields), return `store.*` rows and use
+  `pgx.ErrNoRows` as control flow.
+- All 15 source adapters depend on `store.Source` through `Adapter.Fetch(ctx, store.Source)`.
+- HTTP handlers hold `*store.Queries`, branch on `pgx.ErrNoRows` and on `pgconn` unique
+  violations, and serialize sqlc rows as the API, so a migration changes the contract of
+  `jobradar-web`.
+- Use-case decisions sit in handlers: the profile revision and champion in `Jobs.context`,
+  `resolveProfile`, and `sources.go` reaching through `Scheduler.Syncer.Pool` for
+  `CheckMinInterval`.
+- `metrics` (Prometheus globals) and `time.Now()` are called inside `ingest.Syncer`,
+  `Scheduler` and `matching.Loop`, so those rules cannot be tested with a fake clock.
+- Already clean, and kept: `applications.Transition`, the normalization and dedup functions,
+  the hand-written `matcher` client types, and `config` (only `main` imports it).
+
+**Decision: the middle path.**
+- Domain types exist only for real entities: Application and its Event, Profile and its
+  Revision, Job, Posting, Source, SyncRun, MatchResult, ModelVersion. There is no mapping
+  layer for every table. Read-only list and search endpoints may use a thin query port that
+  returns DTO-shaped structs.
+- Each use-case package declares the ports it needs in its own `ports.go` (repositories,
+  `UnitOfWork`, `Fetcher`, `Matcher`, `ModelRegistry`, `Clock`, `Observer`, `Locker`). There
+  is no generic repository framework.
+- sqlc stays, confined to `internal/adapter/postgres`. Nothing else imports `internal/store`
+  (the generated code and `queries/*.sql` move there in a later slice).
+- `pgx.ErrNoRows` and unique violations are translated in the postgres adapter into
+  `domain.ErrNotFound` and `domain.ErrConflict`; use cases and handlers only see those.
+- No DI container and no code generation for wiring: `cmd/jobradar/main.go` stays the
+  composition root and builds the objects by hand.
+
+**Layout and dependency rule.**
+```
+internal/domain/{application,job,...}/    entities, rules, pure functions; domain.ErrNotFound, ErrConflict
+internal/usecase/{applications,profiles,ingest,matching,jobs,sources}/   services + ports.go
+internal/adapter/postgres/      repositories and UnitOfWork over sqlc; store/ and queries/ move here
+internal/adapter/httpapi/       today's internal/api, with request/response DTOs; calls use cases only
+internal/adapter/sources/<kind>/  today's ingest/<kind>, HTTPClient, publicdial
+internal/adapter/{matcherhttp,mlflow,prom}/
+internal/platform/{config,db}/  configuration, pool, goose migrator
+cmd/jobradar/main.go            wiring only
+```
+Imports point inward only: `cmd` → adapters → use cases → domain. `domain` imports nothing
+from this module except itself; `usecase` imports `domain` and its own ports. Adapters
+implement the ports; use cases never import an adapter.
+
+**Enforcement.** `golangci-lint` runs `depguard` (`.golangci.yml`): `internal/domain/**` and
+`internal/usecase/**` may not import `github.com/jackc/pgx`, `internal/store`, `net/http` or
+`github.com/prometheus`. It starts as warnings, because packages move one slice at a time,
+and becomes an error in the last PR of this ADR.
+
+**What stays unchanged.**
+- The stack of [0002](0002-go-backend-stack.adr): stdlib HTTP, pgx + sqlc, goose, slog,
+  config from the environment.
+- The matcher contract of [0004](0004-matcher-service-contract.adr) and the pinned matcher.
+- The ingestion rules of [0005](0005-job-ingestion.adr) (and 0013, 0014): dedup key, truncated
+  listings close nothing, feeds close after 30 days, the minimum interval.
+- The JSON API shape. Golden tests of every endpoint are added before any handler changes and
+  must pass unchanged in every later PR.
+- Database schema and migrations: this ADR adds none.
+
+**Plan** (one ADR, one PR series, commits `[ADR-0016.N]`; every PR passes the local checks of
+CLAUDE.md):
+1. ADR and foundation: this document, `internal/domain` (the pure functions and types moved
+   with forwarding aliases left behind, `ErrNotFound`, `ErrConflict`), the
+   `adapter/postgres` skeleton (`UnitOfWork`, error translation), `depguard` in warn mode.
+2. Golden JSON tests of all endpoints, and a concurrency test for `profiles.AddRevision`.
+3. `applications` end to end on the new layers, as the smallest slice.
+4. `profiles` (schema validation behind a port).
+5. `Adapter.Fetch` takes a domain `Source`; the source adapters move to `adapter/sources/`.
+6. `ingest.Syncer` and `Scheduler` on ports (`Locker`, `Clock`, `Observer`).
+7. `matching.Loop` on ports; the matcher client and `mlflow` move to adapters.
+8. HTTP: use cases for `Jobs.context`, `resolveProfile`, `CheckMinInterval`; DTOs instead of
+   `store.*`; `api` becomes `adapter/httpapi`.
+9. Cleanup: CLAUDE.md layout, ARCHITECTURE.md, CHANGELOG, `depguard` strict.
+
+**Risks.**
+- A rename-heavy series conflicts with other work; slices own whole files and merge in a
+  fixed order.
+- The sync row lock and advisory lock must survive `UnitOfWork` (profile numbering under a
+  row lock, the scheduler lock); the concurrency test of step 2 comes first.
+- Domain types next to sqlc rows mean some mapping code; it is limited to real entities.
+
+## Technologies and alternatives
+- Involved: `golangci-lint` `depguard`; no new runtime dependency.
+- Alternatives:
+  - Map every table to a domain struct (full Clean Architecture): more boilerplate than a
+    one-user project needs; the rules sit in a handful of entities.
+  - Ports only, no package moves: cheaper, but the dependency rule could not be enforced by a
+    linter and sqlc rows would keep leaking.
+  - A DI framework (wire, fx): hides the wiring that fits in one `main.go`.
+  - Leave it as it is: the rules stay untestable without Postgres, and every migration can
+    change the web contract.
