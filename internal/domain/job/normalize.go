@@ -1,4 +1,6 @@
-package ingest
+// Package job is the domain of job postings (ADR 0005): the source-independent job and the
+// pure functions that key, hash and clean it. It imports no infrastructure (ADR 0016).
+package job
 
 import (
 	"crypto/sha256"
