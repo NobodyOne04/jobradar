@@ -38,15 +38,15 @@ const Scheme = "https://"
 // Adapter implements ingest.Adapter for Teamtailor.
 type Adapter struct {
 	Client *ingest.HTTPClient
-	Scheme string
-	// AllowHost, if set, accepts a host the validation would refuse; tests use it for
-	// 127.0.0.1:port.
-	AllowHost string
+	scheme string
+	// allowHost, if set, accepts a host the validation would refuse; tests in this package
+	// use it for 127.0.0.1:port. Unexported so no caller outside them can skip the check.
+	allowHost string
 }
 
 // New returns an adapter for the real sites, with its own client that connects to public
 // addresses only, at most 2 requests a second.
-func New() *Adapter { return &Adapter{Client: ingest.NewPublicHTTPClient(2), Scheme: Scheme} }
+func New() *Adapter { return &Adapter{Client: ingest.NewPublicHTTPClient(2), scheme: Scheme} }
 
 // Kind is the sources.kind value.
 func (*Adapter) Kind() string { return "teamtailor" }
@@ -55,7 +55,7 @@ var hostRE = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2
 
 // ValidateBoardToken accepts a public DNS host name only.
 func (a *Adapter) ValidateBoardToken(token string) error {
-	if a.AllowHost != "" && token == a.AllowHost {
+	if a.allowHost != "" && token == a.allowHost {
 		return nil
 	}
 	h := strings.ToLower(token)
@@ -87,7 +87,7 @@ func (a *Adapter) Fetch(ctx context.Context, src store.Source) ([]ingest.RawPost
 	if err := a.ValidateBoardToken(src.BoardToken); err != nil {
 		return nil, err
 	}
-	body, err := a.Client.GetBody(ctx, a.Scheme+strings.ToLower(src.BoardToken)+"/jobs.rss")
+	body, err := a.Client.GetBody(ctx, a.scheme+strings.ToLower(src.BoardToken)+"/jobs.rss")
 	if err != nil {
 		return nil, err
 	}

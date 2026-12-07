@@ -25,7 +25,7 @@ func TestFetchConvertsRSSAndNormalizes(t *testing.T) {
 	}))
 	defer srv.Close()
 	host := strings.TrimPrefix(srv.URL, "http://")
-	a := &Adapter{Client: ingest.NewHTTPClient(1000), Scheme: "http://", AllowHost: host}
+	a := &Adapter{Client: ingest.NewHTTPClient(1000), scheme: "http://", allowHost: host}
 	got, err := a.Fetch(context.Background(), store.Source{BoardToken: host, Config: json.RawMessage(`{}`)})
 	if err != nil || len(got) != 2 || got[0].ExternalID != "f6c31512-671a-4e1c-be54-c8a1e2552144" ||
 		got[0].URL != "https://career.teamtailor.com/jobs/8742767-customer-success-manager-french-speaking" {

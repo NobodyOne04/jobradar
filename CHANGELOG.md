@@ -10,6 +10,7 @@
 - Apache-2.0 license: LICENSE file, linked from the README
 
 ### Fixed
+- Greenhouse, Lever and Ashby accepted any board_token, so `..` could change the API path; they now take a company slug only, like the other ATS sources. Lever stopping at its 100-page cap kept nothing; it now stores what it got as a truncated run. Teamtailor's test-only host bypass is no longer exported
 - Dev Global Jobs descriptions with an escaped body and a real-HTML footer still showed literal tags; they are unescaped too
 - Dev Global Jobs descriptions that arrive HTML-escaped kept literal tags (<p>, <li>) in the stored text the matcher reads; they are unescaped first
 - Teamtailor sources could reach internal addresses through a host name that resolves (or redirects) to one; its client now connects to public addresses only (ADR 0014)
