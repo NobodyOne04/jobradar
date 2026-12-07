@@ -70,7 +70,7 @@ func TestUnitOfWork(t *testing.T) {
 	}
 }
 
-// A cancelled context must still roll back,.
+// A context cancelled inside fn must roll back, even when fn itself returns nil.
 func TestUnitOfWorkRollsBackAfterCancel(t *testing.T) {
 	pool := testdb.Migrated(t).Pool
 	uow := postgres.NewUnitOfWork(pool)
@@ -80,7 +80,7 @@ func TestUnitOfWorkRollsBackAfterCancel(t *testing.T) {
 			return err
 		}
 		cancel()
-		return ctx.Err()
+		return nil
 	})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("Do returned %v, want context.Canceled", err)

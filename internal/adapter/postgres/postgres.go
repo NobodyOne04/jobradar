@@ -55,6 +55,10 @@ func (u *UnitOfWork) Do(ctx context.Context, fn func(ctx context.Context, tx Tx)
 	if err := fn(ctx, Tx{Q: store.New(t)}); err != nil {
 		return err
 	}
+	// Commit on a dead ctx makes pgx close the connection; the deferred rollback keeps it.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	return MapError(t.Commit(ctx))
 }
 

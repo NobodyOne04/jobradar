@@ -60,8 +60,8 @@ from this module except itself; `usecase` imports `domain` and its own ports. Ad
 implement the ports; use cases never import an adapter.
 
 **Enforcement.** `golangci-lint` runs `depguard` (`.golangci.yml`): `internal/domain/**` and
-`internal/usecase/**` may not import `github.com/jackc/pgx`, `internal/store`, `net/http` or
-`github.com/prometheus`. It is strict from the first PR: nothing in those directories may
+`internal/usecase/**` may not import `github.com/jackc/pgx`, `internal/store`, `internal/adapter`,
+`net/http` or `github.com/prometheus`. It is strict from the first PR: nothing in those directories may
 import them, and a violation fails the lint.
 
 **What stays unchanged.**
