@@ -43,6 +43,9 @@ func New(client *ingest.HTTPClient) *Adapter { return &Adapter{Client: client, B
 // Kind is the sources.kind value.
 func (*Adapter) Kind() string { return "ashby" }
 
+// ValidateBoardToken accepts a board name (one URL path segment).
+func (*Adapter) ValidateBoardToken(token string) error { return ingest.ValidPathSegment(token) }
+
 type job struct {
 	ID                 string `json:"id"`
 	Title              string `json:"title"`
@@ -69,6 +72,9 @@ type job struct {
 
 // Fetch returns every listed posting of the board.
 func (a *Adapter) Fetch(ctx context.Context, src store.Source) ([]ingest.RawPosting, error) {
+	if err := ingest.ValidPathSegment(src.BoardToken); err != nil {
+		return nil, err
+	}
 	u := a.BaseURL + url.PathEscape(src.BoardToken) + "?includeCompensation=true"
 	body, err := a.Client.GetBody(ctx, u)
 	if err != nil {

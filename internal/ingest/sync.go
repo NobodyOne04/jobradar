@@ -90,10 +90,10 @@ func (s *Syncer) sync(ctx context.Context, db DB, q *store.Queries, src store.So
 	if err != nil {
 		return c, "", "", err
 	}
-	postings, err := adapter.Fetch(ctx, src)
-	truncated := errors.Is(err, ErrTruncated)
-	if err != nil && !truncated {
-		return c, "", "", fmt.Errorf("fetch: %w", err)
+	postings, fetchErr := adapter.Fetch(ctx, src)
+	truncated := errors.Is(fetchErr, ErrTruncated)
+	if fetchErr != nil && !truncated {
+		return c, "", "", fmt.Errorf("fetch: %w", fetchErr)
 	}
 	c.Fetched = int32(len(postings))
 
@@ -150,7 +150,7 @@ func (s *Syncer) sync(ctx context.Context, db DB, q *store.Queries, src store.So
 	case failed > 0:
 		partial = fmt.Sprintf("%d postings could not be stored, so none were closed as missing; see logs", failed)
 	case truncated:
-		partial = "listing truncated: only the first postings were fetched, so none were closed as missing; narrow the search"
+		partial = fmt.Sprintf("%v; none were closed as missing", fetchErr) // the adapter says how far it got
 	}
 	if c.Fetched == 0 && !isFeed && partial == "" {
 		// An unknown board can look like an empty one (SmartRecruiters answers 200): say so

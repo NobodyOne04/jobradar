@@ -167,7 +167,7 @@ func (a *Adapter) Fetch(ctx context.Context, src store.Source) ([]ingest.RawPost
 			})
 		}
 	}
-	return out, fmt.Errorf("%w at %d pages (%d jobs)", ingest.ErrTruncated, MaxPages, len(out))
+	return out, fmt.Errorf("%w at %d pages (%d jobs): narrow the search", ingest.ErrTruncated, MaxPages, len(out))
 }
 
 var (

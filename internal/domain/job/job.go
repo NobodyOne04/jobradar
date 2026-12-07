@@ -29,6 +29,18 @@ func ValidSlug(token string) error {
 	return nil
 }
 
+var segmentRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
+
+// ValidPathSegment is ValidSlug plus inner dots ("crypto.com"), for a token used only as one
+// URL path segment: the leading alphanumeric rules out the "." and ".." segments. Never use it
+// for a host label.
+func ValidPathSegment(token string) error {
+	if !segmentRE.MatchString(token) {
+		return fmt.Errorf("%q is not a company identifier (letters, digits, ., - and _)", token)
+	}
+	return nil
+}
+
 // NormalizedJob is the source-independent job. Unknown values stay unknown: empty strings,
 // "unknown" enums and nil pointers, never a guess. Go does not interpret free text (ADR 0005):
 // remote hints or skills inside descriptions are the matcher's job.

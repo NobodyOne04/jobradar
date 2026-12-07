@@ -54,6 +54,9 @@ func New(client *ingest.HTTPClient) *Adapter {
 // Kind is the sources.kind value.
 func (*Adapter) Kind() string { return "lever" }
 
+// ValidateBoardToken accepts a site name (one URL path segment).
+func (*Adapter) ValidateBoardToken(token string) error { return ingest.ValidPathSegment(token) }
+
 type posting struct {
 	ID          string `json:"id"`
 	Text        string `json:"text"`
@@ -81,6 +84,9 @@ type posting struct {
 
 // Fetch returns every published posting of the site, page by page.
 func (a *Adapter) Fetch(ctx context.Context, src store.Source) ([]ingest.RawPosting, error) {
+	if err := ingest.ValidPathSegment(src.BoardToken); err != nil {
+		return nil, err
+	}
 	var cfg struct {
 		Region string `json:"region"`
 	}
@@ -113,7 +119,9 @@ func (a *Adapter) Fetch(ctx context.Context, src store.Source) ([]ingest.RawPost
 			return out, nil
 		}
 	}
-	return nil, fmt.Errorf("more than %d pages: refusing a possibly endless listing", maxPages)
+	// Repeats are kept in listing order: the sync's job dedup depends on that order, and an
+	// unchanged repeat costs it only a touch.
+	return out, fmt.Errorf("%w at %d pages (%d postings)", ingest.ErrTruncated, maxPages, len(out))
 }
 
 // ValidateConfig accepts {} or {"region": "global"|"eu"} and nothing else.

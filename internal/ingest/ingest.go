@@ -41,6 +41,9 @@ type BoardTokenValidator interface {
 // ValidSlug accepts a platform's company identifier; see job.ValidSlug.
 func ValidSlug(token string) error { return job.ValidSlug(token) }
 
+// ValidPathSegment accepts a token used as one URL path segment; see job.ValidPathSegment.
+func ValidPathSegment(token string) error { return job.ValidPathSegment(token) }
+
 // Adapter is one source kind. Fetch does I/O; Normalize is pure, so it is tested on
 // recorded payloads.
 type Adapter interface {
