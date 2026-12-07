@@ -76,18 +76,18 @@ func TestNormalize(t *testing.T) {
 	}
 }
 
-func TestFetchEscapesBoardToken(t *testing.T) {
-	var gotPath string
+func TestFetchRefusesUnsafeBoardToken(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotPath = r.URL.EscapedPath()
-		_, _ = w.Write([]byte(`{"jobs":[]}`))
+		t.Errorf("request sent for an unsafe token: %s", r.URL)
 	}))
 	defer srv.Close()
 	a := &Adapter{Client: ingest.NewHTTPClient(1000), BaseURL: srv.URL + "/"}
-	if _, err := a.Fetch(context.Background(), store.Source{BoardToken: "a/../b?x"}); err != nil {
-		t.Fatal(err)
-	}
-	if gotPath != "/a%2F..%2Fb%3Fx/jobs" {
-		t.Errorf("path = %q", gotPath)
+	for _, token := range []string{"..", ".", "a/../b?x", ".hidden"} {
+		if _, err := a.Fetch(context.Background(), store.Source{BoardToken: token}); err == nil {
+			t.Errorf("Fetch(%q): no error", token)
+		}
+		if a.ValidateBoardToken(token) == nil {
+			t.Errorf("ValidateBoardToken(%q): no error", token)
+		}
 	}
 }

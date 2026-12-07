@@ -3,6 +3,7 @@ package lever
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -132,5 +133,23 @@ func TestValidateConfig(t *testing.T) {
 		if err := a.ValidateConfig(json.RawMessage(cfg)); (err == nil) != ok {
 			t.Errorf("%s: err = %v", cfg, err)
 		}
+	}
+}
+
+func TestFetchEndlessListingIsTruncated(t *testing.T) {
+	base := load(t)[0]
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		page := make([]json.RawMessage, limit) // the same full page forever: the listing never ends
+		for i := range page {
+			page[i] = base
+		}
+		_ = json.NewEncoder(w).Encode(page)
+	}))
+	defer srv.Close()
+	a := &Adapter{Client: ingest.NewHTTPClient(100000), GlobalURL: srv.URL + "/"}
+	got, err := a.Fetch(context.Background(), store.Source{BoardToken: "crypto.com", Config: json.RawMessage(`{}`)})
+	if !errors.Is(err, ingest.ErrTruncated) || len(got) != maxPages*pageSize {
+		t.Fatalf("got %d postings, err %v; want %d and ErrTruncated", len(got), err, maxPages*pageSize)
 	}
 }
