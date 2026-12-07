@@ -55,11 +55,11 @@ func TestUnitOfWork(t *testing.T) {
 		t.Fatalf("profile after rollback: %v, want ErrNotFound", err)
 	}
 
-	// nil commits; a second insert of the same name is a conflict.
+	// nil commits; a second insert of the same name is a conflict, mapped by Do itself.
 	create := func() error {
 		return uow.Do(ctx, func(ctx context.Context, tx postgres.Tx) error {
 			_, err := tx.Q.CreateProfile(ctx, "kept")
-			return postgres.MapError(err)
+			return err
 		})
 	}
 	if err := create(); err != nil {

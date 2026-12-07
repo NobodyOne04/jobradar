@@ -38,8 +38,8 @@ type UnitOfWork struct {
 func NewUnitOfWork(pool *pgxpool.Pool) *UnitOfWork { return &UnitOfWork{pool: pool} }
 
 // Do begins a transaction, calls fn and commits when fn returns nil. Any error, or a panic,
-// rolls back. Errors from fn are returned as they are; database errors from begin and
-// commit go through MapError.
+// rolls back. Every error, from fn too, goes through MapError, so a raw pgx error never
+// leaves the adapter; other errors come back unchanged.
 func (u *UnitOfWork) Do(ctx context.Context, fn func(ctx context.Context, tx Tx) error) error {
 	t, err := u.pool.Begin(ctx)
 	if err != nil {
@@ -53,7 +53,7 @@ func (u *UnitOfWork) Do(ctx context.Context, fn func(ctx context.Context, tx Tx)
 		_ = t.Rollback(rctx)
 	}()
 	if err := fn(ctx, Tx{Q: store.New(t)}); err != nil {
-		return err
+		return MapError(err)
 	}
 	// Commit on a dead ctx makes pgx close the connection; the deferred rollback keeps it.
 	if err := ctx.Err(); err != nil {

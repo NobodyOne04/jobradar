@@ -20,6 +20,8 @@ linters:
               desc: sqlc stays inside internal/adapter/postgres (ADR 0016)
             - pkg: github.com/NobodyOne04/jobradar/internal/adapter
               desc: use cases never import an adapter; adapters implement ports (ADR 0016)
+            - pkg: github.com/NobodyOne04/jobradar/internal/metrics
+              desc: metrics go through an Observer port (ADR 0016)
             - pkg: net/http
               desc: HTTP belongs to adapters (ADR 0016)
             - pkg: github.com/prometheus
