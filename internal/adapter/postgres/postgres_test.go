@@ -69,3 +69,25 @@ func TestUnitOfWork(t *testing.T) {
 		t.Fatalf("duplicate create: %v, want ErrConflict", err)
 	}
 }
+
+// A cancelled context must still roll back,.
+func TestUnitOfWorkRollsBackAfterCancel(t *testing.T) {
+	pool := testdb.Migrated(t).Pool
+	uow := postgres.NewUnitOfWork(pool)
+	ctx, cancel := context.WithCancel(context.Background())
+	err := uow.Do(ctx, func(ctx context.Context, tx postgres.Tx) error {
+		if _, err := tx.Q.CreateProfile(ctx, "cancelled"); err != nil {
+			return err
+		}
+		cancel()
+		return ctx.Err()
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Do returned %v, want context.Canceled", err)
+	}
+	var n int
+	if err := pool.QueryRow(context.Background(),
+		"SELECT count(*) FROM candidate_profiles WHERE name = 'cancelled'").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("profile count %d, err %v; want 0 (rolled back)", n, err)
+	}
+}

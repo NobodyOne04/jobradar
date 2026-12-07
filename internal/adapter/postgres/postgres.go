@@ -7,6 +7,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -18,6 +19,9 @@ import (
 
 // uniqueViolation is the SQLSTATE of a unique constraint failure.
 const uniqueViolation = "23505"
+
+// rollbackTimeout bounds the rollback of a transaction whose context may already be done.
+const rollbackTimeout = 5 * time.Second
 
 // Tx is what a repository works on inside UnitOfWork.Do: the sqlc queries bound to one
 // transaction. It is deliberately not the pgx.Tx, so no use case can commit or roll back.
@@ -41,8 +45,13 @@ func (u *UnitOfWork) Do(ctx context.Context, fn func(ctx context.Context, tx Tx)
 	if err != nil {
 		return MapError(err)
 	}
-	// Rollback after a commit is a no-op, so one deferred call covers every exit.
-	defer func() { _ = t.Rollback(ctx) }()
+	// Rollback after a commit is a no-op, so one deferred call covers every exit. It must not
+	// use ctx: after a timeout or cancel a rollback on it fails and pgx closes the connection.
+	defer func() {
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
+		defer cancel()
+		_ = t.Rollback(rctx)
+	}()
 	if err := fn(ctx, Tx{Q: store.New(t)}); err != nil {
 		return err
 	}

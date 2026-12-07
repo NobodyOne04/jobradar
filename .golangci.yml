@@ -1,7 +1,7 @@
 version: "2"
 
-# Dependency rule of ADR 0016: domain/ and usecase/ never import infrastructure. Warn mode
-# (severity: warning) while the packages are being moved; the last ADR-0016 PR makes it strict.
+# Dependency rule of ADR 0016: domain/ and usecase/ never import infrastructure. Strict: a
+# violation fails the lint.
 linters:
   enable:
     - depguard
@@ -22,10 +22,3 @@ linters:
               desc: HTTP belongs to adapters (ADR 0016)
             - pkg: github.com/prometheus
               desc: metrics go through an Observer port (ADR 0016)
-
-severity:
-  default: error
-  rules:
-    - linters:
-        - depguard
-      severity: warning

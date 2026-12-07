@@ -61,8 +61,8 @@ implement the ports; use cases never import an adapter.
 
 **Enforcement.** `golangci-lint` runs `depguard` (`.golangci.yml`): `internal/domain/**` and
 `internal/usecase/**` may not import `github.com/jackc/pgx`, `internal/store`, `net/http` or
-`github.com/prometheus`. It starts as warnings, because packages move one slice at a time,
-and becomes an error in the last PR of this ADR.
+`github.com/prometheus`. It is strict from the first PR: nothing in those directories may
+import them, and a violation fails the lint.
 
 **What stays unchanged.**
 - The stack of [0002](0002-go-backend-stack.adr): stdlib HTTP, pgx + sqlc, goose, slog,
@@ -74,11 +74,13 @@ and becomes an error in the last PR of this ADR.
   must pass unchanged in every later PR.
 - Database schema and migrations: this ADR adds none.
 
-**Plan** (one ADR, one PR series, commits `[ADR-0016.N]`; every PR passes the local checks of
-CLAUDE.md):
+**Plan.** This ADR is implemented as a numbered PR series, `[ADR-0016.1]` … `[ADR-0016.N]`, an
+exception to "one ADR, one PR" (CLAUDE.md): the change touches nearly every package, and one
+PR would be unreviewable. The ADR-0015.x PRs are the precedent. Every PR passes the local
+checks of CLAUDE.md and leaves `main` green:
 1. ADR and foundation: this document, `internal/domain` (the pure functions and types moved
    with forwarding aliases left behind, `ErrNotFound`, `ErrConflict`), the
-   `adapter/postgres` skeleton (`UnitOfWork`, error translation), `depguard` in warn mode.
+   `adapter/postgres` skeleton (`UnitOfWork`, error translation), `depguard`.
 2. Golden JSON tests of all endpoints, and a concurrency test for `profiles.AddRevision`.
 3. `applications` end to end on the new layers, as the smallest slice.
 4. `profiles` (schema validation behind a port).
@@ -87,7 +89,7 @@ CLAUDE.md):
 7. `matching.Loop` on ports; the matcher client and `mlflow` move to adapters.
 8. HTTP: use cases for `Jobs.context`, `resolveProfile`, `CheckMinInterval`; DTOs instead of
    `store.*`; `api` becomes `adapter/httpapi`.
-9. Cleanup: CLAUDE.md layout, ARCHITECTURE.md, CHANGELOG, `depguard` strict.
+9. Cleanup: CLAUDE.md layout, ARCHITECTURE.md, CHANGELOG.
 
 **Risks.**
 - A rename-heavy series conflicts with other work; slices own whole files and merge in a
