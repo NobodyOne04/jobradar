@@ -1,0 +1,28 @@
+version: "2"
+
+# Dependency rule of ADR 0016: domain/ and usecase/ never import infrastructure. Strict: a
+# violation fails the lint.
+linters:
+  enable:
+    - depguard
+  settings:
+    depguard:
+      rules:
+        domain-pure:
+          files:
+            - "**/internal/domain/**"
+            - "**/internal/usecase/**"
+          list-mode: lax
+          deny:
+            - pkg: github.com/jackc/pgx
+              desc: domain and use cases do not know the database driver (ADR 0016)
+            - pkg: github.com/NobodyOne04/jobradar/internal/store
+              desc: sqlc stays inside internal/adapter/postgres (ADR 0016)
+            - pkg: github.com/NobodyOne04/jobradar/internal/adapter
+              desc: use cases never import an adapter; adapters implement ports (ADR 0016)
+            - pkg: github.com/NobodyOne04/jobradar/internal/metrics
+              desc: metrics go through an Observer port (ADR 0016)
+            - pkg: net/http
+              desc: HTTP belongs to adapters (ADR 0016)
+            - pkg: github.com/prometheus
+              desc: metrics go through an Observer port (ADR 0016)

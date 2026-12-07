@@ -8,6 +8,7 @@
 - Matcher pinned to 0.4.0 (67e5200): profile schema v2 accepted (ADR 0015); includes 0.3.2's location precision (boilerplate "worldwide" no longer opens a job; the location field wins over regions in the text; cities and US states known)
 - Source catalog `docs/sources.json`: 9 job-board APIs and 10 ATS platforms checked live, with their terms; 10 unsuitable ones listed as removed
 - Apache-2.0 license: LICENSE file, linked from the README
+- ADR 0016 (Proposed): Clean Architecture layering; first slice adds `internal/domain`, a postgres `UnitOfWork` and a depguard import rule, with no behaviour change
 
 ### Fixed
 - Greenhouse, Lever and Ashby accepted any board_token, so `..` could change the API path; they now take a company slug only, like the other ATS sources. Lever stopping at its 100-page cap kept nothing; it now stores what it got as a truncated run. Teamtailor's test-only host bypass is no longer exported
