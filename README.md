@@ -82,6 +82,7 @@ displayed, and don't pass them on to other job boards or feeds.
 curl -X POST localhost:8080/api/v1/sources \
   -d '{"kind":"greenhouse","board_token":"gitlab","display_name":"GitLab"}'
 curl -X POST localhost:8080/api/v1/sources/1/sync        # sync now instead of waiting
+curl localhost:8080/api/v1/sync/status                   # all sources at once: settled? failed? scored?
 curl localhost:8080/api/v1/sources/1/runs                # outcome: fetched, created, closed, ...
 curl -X PATCH localhost:8080/api/v1/sources/1 -d '{"enabled":false}'
 ```

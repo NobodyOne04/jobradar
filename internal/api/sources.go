@@ -174,8 +174,9 @@ func (s *Sources) sync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	requestID := RequestID(r.Context())
+	accepted := s.Scheduler.Accept(src.ID) // queued in /sync/status before the 202 (ADR 0017)
 	s.wg.Go(func() {
-		err := s.Scheduler.SyncLocked(s.Background, src)
+		err := s.Scheduler.SyncAccepted(s.Background, src, accepted)
 		switch {
 		case errors.Is(err, ingest.ErrSyncRunning):
 			s.Log.Info("manual sync skipped: already running", "request_id", requestID, "source_id", src.ID)
@@ -183,7 +184,7 @@ func (s *Sources) sync(w http.ResponseWriter, r *http.Request) {
 			s.Log.Warn("manual sync failed", "request_id", requestID, "source_id", src.ID, "error", err)
 		}
 	})
-	// The sync runs in the background; GET .../runs shows its outcome.
+	// The sync runs in the background; GET .../runs and /api/v1/sync/status show its outcome.
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "started"})
 }
 

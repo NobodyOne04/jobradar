@@ -22,6 +22,7 @@
 - Empty source and run lists are `[]` instead of `null`
 
 ### Added
+- Sync status (ADR 0017): `GET /api/v1/sync/status` says in one call whether the crawl has settled (queued, running, stale, failed, empty, never synced), each source's last run and next eligible sync, and how many jobs still wait for a score
 - Profile schema version 2: target roles, languages (CEFR), remote regions and relocation with visa sponsorship; v1 profiles stay valid, each revision records its version (ADR 0015)
 - ADR 0015 (Accepted): profile schema v2 with target roles, languages, relocation and remote regions
 - `/api/v1/jobs/{id}` also returns `description_html`, for formatted descriptions in the web UI

@@ -39,13 +39,8 @@ func (e *TooSoonError) Error() string {
 // CheckMinInterval returns a *TooSoonError when src's adapter has a MinInterval that has not
 // passed since src's last run started; nil otherwise.
 func CheckMinInterval(ctx context.Context, db store.DBTX, adapters Registry, src store.Source, now time.Time) error {
-	a, err := adapters.Get(src.Kind)
-	if err != nil {
-		return nil // the sync itself reports the missing adapter
-	}
-	m, ok := a.(MinIntervaler)
-	if !ok {
-		return nil
+	if _, ok := minInterval(adapters, src.Kind); !ok {
+		return nil // no minimum, or no adapter: the sync itself reports a missing one
 	}
 	runs, err := store.New(db).ListRuns(ctx, store.ListRunsParams{SourceID: src.ID, Limit: 1})
 	if err != nil {
@@ -54,10 +49,41 @@ func CheckMinInterval(ctx context.Context, db store.DBTX, adapters Registry, src
 	if len(runs) == 0 {
 		return nil
 	}
-	if wait := runs[0].StartedAt.Add(m.MinInterval()).Sub(now); wait > 0 {
+	// The same computation /sync/status shows as eligible_at (ADR 0017).
+	if wait := EligibleAt(adapters, src.Kind, 0, nil, &runs[0].StartedAt).Sub(now); wait > 0 {
 		return &TooSoonError{Wait: wait}
 	}
 	return nil
+}
+
+func minInterval(adapters Registry, kind string) (time.Duration, bool) {
+	a, err := adapters.Get(kind)
+	if err != nil {
+		return 0, false
+	}
+	m, ok := a.(MinIntervaler)
+	if !ok {
+		return 0, false
+	}
+	return m.MinInterval(), true
+}
+
+// EligibleAt is the earliest time the scheduler may pick a source on its own (ADR 0017): the
+// later of its last successful start + interval (the rule of ListDueSources, kept equal by
+// TestEligibleAtAgreesWithListDueSources) and its last attempt's start + the adapter's minimum
+// interval (CheckMinInterval). The zero time means "now". The tick and the slots can make the
+// real start later.
+func EligibleAt(adapters Registry, kind string, interval time.Duration, lastSuccess, lastStart *time.Time) time.Time {
+	var at time.Time
+	if lastSuccess != nil {
+		at = lastSuccess.Add(interval)
+	}
+	if minimum, ok := minInterval(adapters, kind); ok && lastStart != nil {
+		if t := lastStart.Add(minimum); t.After(at) {
+			at = t
+		}
+	}
+	return at
 }
 
 // FeedParams builds a feed's query: board_token goes in tokenParam unless it is "all", and

@@ -60,3 +60,23 @@ INSERT INTO match_results (job_id, profile_revision_id, model_version_id, job_co
                            band, confidence, completeness, hard_constraints, details, latency_ms)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 ON CONFLICT DO NOTHING;
+
+-- name: PendingCounts :one
+-- CountPending, and how many of those the worker skips (the matcher rejected them, ADR 0017).
+SELECT count(*) AS pending,
+       count(*) FILTER (WHERE j.id = ANY(sqlc.arg('skip')::bigint[])) AS rejected
+FROM jobs j
+WHERE j.closed_at IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM match_results m
+    WHERE m.job_id = j.id AND m.profile_revision_id = sqlc.arg('revision_id')
+      AND m.model_version_id = sqlc.arg('model_version_id') AND m.job_content_hash = j.content_hash);
+
+-- name: ProfilesWithLatestRevision :many
+-- Every profile with its latest revision; 0 when it has none.
+SELECT p.id AS profile_id, coalesce(r.id, 0)::bigint AS revision_id, coalesce(r.revision, 0)::int AS revision
+FROM candidate_profiles p
+LEFT JOIN LATERAL (
+  SELECT id, revision FROM profile_revisions WHERE profile_id = p.id ORDER BY revision DESC LIMIT 1
+) r ON true
+ORDER BY p.id;

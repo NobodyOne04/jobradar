@@ -7,6 +7,7 @@ package store
 
 import (
 	"context"
+	"time"
 )
 
 const failInterruptedRuns = `-- name: FailInterruptedRuns :execrows
@@ -55,6 +56,80 @@ func (q *Queries) FinishRun(ctx context.Context, arg FinishRunParams) error {
 	return err
 }
 
+const lastSuccessPerSource = `-- name: LastSuccessPerSource :many
+SELECT s.id AS source_id, r.started_at FROM sources s
+CROSS JOIN LATERAL (
+  SELECT started_at FROM sync_runs
+  WHERE source_id = s.id AND status = 'succeeded' ORDER BY started_at DESC LIMIT 1
+) r
+`
+
+type LastSuccessPerSourceRow struct {
+	SourceID  int64     `json:"source_id"`
+	StartedAt time.Time `json:"started_at"`
+}
+
+// When each source's newest successful run started: the scheduler's interval counts from it.
+func (q *Queries) LastSuccessPerSource(ctx context.Context) ([]LastSuccessPerSourceRow, error) {
+	rows, err := q.db.Query(ctx, lastSuccessPerSource)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LastSuccessPerSourceRow
+	for rows.Next() {
+		var i LastSuccessPerSourceRow
+		if err := rows.Scan(&i.SourceID, &i.StartedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const latestRunPerSource = `-- name: LatestRunPerSource :many
+SELECT r.id, r.source_id, r.started_at, r.finished_at, r.status, r.fetched, r.created, r.updated, r.unchanged, r.closed, r.error FROM sources s
+CROSS JOIN LATERAL (
+  SELECT id, source_id, started_at, finished_at, status, fetched, created, updated, unchanged, closed, error FROM sync_runs WHERE source_id = s.id ORDER BY started_at DESC, id DESC LIMIT 1
+) r
+`
+
+// Each source's newest run (ADR 0017): one index lookup per source, however long the history.
+func (q *Queries) LatestRunPerSource(ctx context.Context) ([]SyncRun, error) {
+	rows, err := q.db.Query(ctx, latestRunPerSource)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SyncRun
+	for rows.Next() {
+		var i SyncRun
+		if err := rows.Scan(
+			&i.ID,
+			&i.SourceID,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.Status,
+			&i.Fetched,
+			&i.Created,
+			&i.Updated,
+			&i.Unchanged,
+			&i.Closed,
+			&i.Error,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRuns = `-- name: ListRuns :many
 SELECT id, source_id, started_at, finished_at, status, fetched, created, updated, unchanged, closed, error FROM sync_runs WHERE source_id = $1 ORDER BY started_at DESC LIMIT $2
 `
@@ -89,6 +164,31 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]SyncRun, 
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sourcesWithUnfinishedRuns = `-- name: SourcesWithUnfinishedRuns :many
+SELECT DISTINCT source_id FROM sync_runs WHERE status = 'running'
+`
+
+// Sources with any row still marked running (ADR 0017), also behind a newer finished run.
+func (q *Queries) SourcesWithUnfinishedRuns(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.Query(ctx, sourcesWithUnfinishedRuns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var source_id int64
+		if err := rows.Scan(&source_id); err != nil {
+			return nil, err
+		}
+		items = append(items, source_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

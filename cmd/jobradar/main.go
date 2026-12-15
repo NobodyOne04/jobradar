@@ -187,6 +187,10 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger, st *store.S
 	applicationAPI := &api.Applications{Queries: queries, Service: &applications.Service{Pool: st.Pool}, Log: log}
 	modelAPI := &api.Models{Queries: queries, Log: log}
 	jobAPI := &api.Jobs{Queries: queries, Log: log}
+	syncStatus := &api.SyncStatus{Pool: st.Pool, Scheduler: scheduler, Log: log}
+	if loop != nil {
+		syncStatus.Matching = loop // only when on: a nil *Loop in the interface is not nil
+	}
 
 	var background sync.WaitGroup
 	background.Go(func() { scheduler.Run(ctx) })
@@ -200,7 +204,7 @@ func serve(ctx context.Context, cfg config.Config, log *slog.Logger, st *store.S
 		Addr: cfg.HTTPAddr,
 		Handler: api.NewHandler(log, ready, cfg.RequestTimeout, cfg.AllowedHosts,
 			sources.Register, profileAPI.Register, applicationAPI.Register, modelAPI.Register,
-			jobAPI.Register),
+			jobAPI.Register, syncStatus.Register),
 		ReadHeaderTimeout: 10 * time.Second,
 		WriteTimeout:      cfg.RequestTimeout + 5*time.Second, // backstop behind the per-request deadline
 	}

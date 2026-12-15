@@ -1,0 +1,94 @@
+# 0017. Sync status: one endpoint and a web panel for "is the crawl done"
+
+- Status: Accepted
+- Date: 2026-12-15
+
+`GET /api/v1/sync/status` answers in one call whether the crawl has settled, which sources
+failed or found nothing, and whether the new jobs are scored; the web UI shows it as a
+panel. Today that takes one `/sources/{id}/runs` call per source (22), and an accepted sync
+is invisible until its run row appears.
+
+## Technical details
+
+**Problem.**
+- `POST /sources/{id}/sync` returns 202 and starts a goroutine (`api/sources.go`); the
+  `sync_runs` row is written only when `SyncOn` starts, after a concurrency slot and the
+  advisory lock. Until then, or if the attempt is skipped (`ErrSyncRunning`, second
+  cooldown check), nothing records it.
+- `GET /api/v1/sources` carries no run; only a 429 tells when a feed may run again.
+- `CountPending` is only a metric, and it also counts jobs the matcher rejected, which the
+  worker skips until restart (`matching/loop.go`, `skip` per version).
+
+**In-flight tracking.** The `Scheduler` keeps an in-memory map of source ID →
+`queued | running`, set when a manual or scheduled sync is accepted, `running` when
+`SyncOn` starts, removed when it returns, also on skip or error. Process-local, which fits
+the single always-on backend of [0003](0003-local-deployment-compose.adr); a second
+backend is out of scope (stated in the code). A `sync_runs` row still `running` that the
+map does not hold is reported as `stale` (a failed `FinishRun`; start-up cleanup fails it
+later).
+
+**Endpoint** `GET /api/v1/sync/status` (read-only, no parameters):
+```json
+{
+  "crawl":   {"settled": true, "sources": 22, "enabled": 22, "queued": 0, "running": 0,
+              "stale": 0, "ok": 18, "partial": 0, "failed": 0, "empty": 1, "never_synced": 0},
+  "scoring": {"state": "ok", "model_version": "7", "done": false,
+              "profiles": [{"profile_id": 1, "revision": 3, "missing": 12, "rejected": 0}]},
+  "sources": [
+    {"id": 8, "display_name": "Spotify", "kind": "lever", "enabled": true, "activity": null,
+     "last_run": {"id": 901, "status": "succeeded", "started_at": "…", "finished_at": "…",
+                  "fetched": 0, "created": 0, "updated": 0, "closed": 0, "error": null},
+     "last_success_started_at": "…", "eligible_at": "…", "warning": "fetched 0 jobs"}
+  ]
+}
+```
+- `crawl.settled`: nothing `queued`, `running` or `stale`. It says the last attempts have
+  finished, not that every source is fresh: `failed`, `partial`, `empty` and
+  `never_synced` are counted beside it. Disabled sources count only while in flight
+  (a manual sync of a disabled source is allowed).
+- `activity`: `queued`, `running` or `null`, from the map.
+- `eligible_at`: the earliest time the scheduler may pick the source on its own, computed
+  by the same rule as `ListDueSources` and `CheckMinInterval` (shared code, not a copy):
+  the later of last successful start + `SYNC_INTERVAL` and last attempt start + the
+  adapter's minimum interval. `null` when disabled; the scheduler's tick and slots can make
+  the real start later.
+- `warning`: the run's own text if it has one (the first-run "check board_token" warning of
+  [0014](0014-more-ats-sources.adr), or the `error` of a failed/partial run), else
+  "fetched 0 jobs" for an empty success. Shown as text, the same value `/runs` returns today.
+- Counters are posting counts from `sync_runs` and are labelled so: `created` can be a new
+  posting of an existing job, `closed` a closed posting whose job stays open.
+- `scoring.state`: `off` (matching disabled), `no_champion`, `ok`. `profiles`: the latest
+  revision of every profile (the worker scores them all), `missing` = `CountPending` minus
+  the worker's rejected jobs, `rejected` from the worker's skip set. A profile without a
+  revision is listed with `revision: null`. `done`: `state` is `off` or every `missing` is 0;
+  `no_champion` is never done.
+- All database reads run in one read-only `REPEATABLE READ` transaction, so a sync that
+  finishes between reads cannot produce `settled` with a stale `missing`.
+
+**Layering.** 0016 is still `Proposed` and its HTTP slice is not done, so 0017 ships in
+today's `internal/api` style with the SQL in `internal/store/queries`, and does not depend
+on 0016; 0016's HTTP slice moves this handler with the others. An explicit exception to
+"lower number first".
+
+**Web panel** (`jobradar-web`, [0012](0012-web-ui.adr)): a strip at the top of the jobs
+page: "Crawl: 18 ok, 1 empty (Spotify), 0 running · scoring: 12 jobs left", with the
+per-source table behind a "details" toggle (name, activity/status, postings fetched / new /
+closed, finished, next eligible, warning, as `textContent`). Polls every 10 s while
+`crawl.settled` or `scoring.done` is false, every 5 min otherwise. Plain HTML+JS like the
+rest; its own PR in that repo, commits `[ADR-0017.x]`.
+
+**Checks.** Handler tests against the test database: no runs, queued (all slots busy),
+running, skipped, failed, partial, empty first run and later empty run, stale row,
+disabled source synced manually, matching off, no champion, a profile with only rejected
+jobs. The response shape goes in `docs/api/` with the other contracts.
+
+## Technologies and alternatives
+- Involved: existing stdlib HTTP, sqlc, pgx; plain JS in `jobradar-web`. No new dependency.
+- Alternatives:
+  - A `queued` row in `sync_runs`: a migration and a status the start-up cleanup must
+    handle, for state that only lives as long as the process.
+  - `last_run` on each item of `GET /api/v1/sources`: no summary or scoring, and it changes
+    an existing response.
+  - Grafana over the existing Prometheus metrics ([0009](0009-observability.adr)): a new
+    service in compose for one panel.
+  - A `jobradar sync --wait` CLI: only helps from a terminal; the endpoint serves both.
