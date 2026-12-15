@@ -41,6 +41,7 @@ type Loop struct {
 	failures    int                       // consecutive failed batches
 	pausedUntil time.Time                 // the circuit breaker (ADR 0004): 5 failures, 1 minute
 	skip        map[string]map[int64]bool // model version -> job ids the matcher rejected
+	rejections  uint64                    // grows with every rejection: /sync/status's retry check
 }
 
 // State is what /readyz reports.
@@ -56,6 +57,25 @@ func (l *Loop) State() map[string]string {
 		mlflow = "unreachable"
 	}
 	return map[string]string{"champion": champion, "mlflow": mlflow}
+}
+
+// Rejected lists the jobs the matcher rejected for a model version; the worker skips them until
+// the process restarts (GET /api/v1/sync/status, ADR 0017).
+// Rejections counts every rejection so far, for any version: a change means the skip lists moved.
+func (l *Loop) Rejections() uint64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.rejections
+}
+
+func (l *Loop) Rejected(version string) []int64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	ids := make([]int64, 0, len(l.skip[version]))
+	for id := range l.skip[version] {
+		ids = append(ids, id)
+	}
+	return ids
 }
 
 // Run follows and matches until ctx is cancelled.
@@ -262,6 +282,7 @@ func (l *Loop) batch(ctx context.Context, q *store.Queries, rev store.LatestRevi
 				l.skip[cur.Version] = map[int64]bool{}
 			}
 			l.skip[cur.Version][jobID] = true
+			l.rejections++
 			l.mu.Unlock()
 			l.Log.Warn("matcher rejected a job", "job_id", jobID, "model_version", cur.Version)
 			continue

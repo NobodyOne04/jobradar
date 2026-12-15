@@ -397,3 +397,41 @@ func TestMigrationHashesOldDedupKeysLikeGo(t *testing.T) {
 		t.Errorf("migrated key %s, Go key %s", got, want)
 	}
 }
+
+// EligibleAt repeats ListDueSources' rule in Go (ADR 0017): a source is due exactly when its
+// eligible time has passed.
+func TestEligibleAtAgreesWithListDueSources(t *testing.T) {
+	e := setup(t)
+	interval := time.Hour
+	if _, err := e.syncer.Sync(e.ctx, e.srcA); err != nil { // A: a fresh success, B: none
+		t.Fatal(err)
+	}
+	e.b.fetchErr = errors.New("board down") // B: a failed attempt counts for neither rule
+	_, _ = e.syncer.Sync(e.ctx, e.srcB)
+	due, err := e.q.ListDueSources(e.ctx, interval.Seconds())
+	if err != nil {
+		t.Fatal(err)
+	}
+	isDue := map[int64]bool{}
+	for _, s := range due {
+		isDue[s.ID] = true
+	}
+	runs, err := e.q.LastSuccessPerSource(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := map[int64]time.Time{}
+	for _, r := range runs {
+		last[r.SourceID] = r.StartedAt
+	}
+	for _, src := range []store.Source{e.srcA, e.srcB} {
+		var success *time.Time
+		if t, ok := last[src.ID]; ok {
+			success = &t
+		}
+		at := ingest.EligibleAt(e.syncer.Adapters, src.Kind, interval, success, success)
+		if eligible := !at.After(time.Now()); eligible != isDue[src.ID] {
+			t.Errorf("source %d: eligible %v, due %v (at %v)", src.ID, eligible, isDue[src.ID], at)
+		}
+	}
+}

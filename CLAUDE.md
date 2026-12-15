@@ -67,6 +67,9 @@ git -C ../jobradar-matcher switch --detach "$(cat contracts/MATCHER_REF)"
   (`testdata/`) against the pinned spec; re-record them when the contract changes
 - `internal/api/jobs.go`: /api/v1/jobs (one SearchJobs query: LATERAL best match, keyset on
   (k1, k2, id), cursor tied to a hash of the filters) and /api/v1/jobs/{id}
+- `internal/api/syncstatus.go`: /api/v1/sync/status (ADR 0017: one read-only snapshot; in-flight
+  syncs from `Scheduler.Activity`, rejected jobs from `Loop.Rejected`); contract in
+  `docs/api/sync-status.md`. `ingest.EligibleAt` must stay equal to `ListDueSources`' rule
 - `internal/matching/`: `Registry` (MLflow REST: the `champion` alias and its run),
   `Loop` (follow the champion, record activations, match pending jobs in batches of 50,
   breaker: 5 failures pause 1 min; item-level rejects are skipped per version);

@@ -240,6 +240,36 @@ func (q *Queries) ListModelVersions(ctx context.Context) ([]ModelVersion, error)
 	return items, nil
 }
 
+const pendingCounts = `-- name: PendingCounts :one
+SELECT count(*) AS pending,
+       count(*) FILTER (WHERE j.id = ANY($1::bigint[])) AS rejected
+FROM jobs j
+WHERE j.closed_at IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM match_results m
+    WHERE m.job_id = j.id AND m.profile_revision_id = $2
+      AND m.model_version_id = $3 AND m.job_content_hash = j.content_hash)
+`
+
+type PendingCountsParams struct {
+	Skip           []int64 `json:"skip"`
+	RevisionID     int64   `json:"revision_id"`
+	ModelVersionID int64   `json:"model_version_id"`
+}
+
+type PendingCountsRow struct {
+	Pending  int64 `json:"pending"`
+	Rejected int64 `json:"rejected"`
+}
+
+// CountPending, and how many of those the worker skips (the matcher rejected them, ADR 0017).
+func (q *Queries) PendingCounts(ctx context.Context, arg PendingCountsParams) (PendingCountsRow, error) {
+	row := q.db.QueryRow(ctx, pendingCounts, arg.Skip, arg.RevisionID, arg.ModelVersionID)
+	var i PendingCountsRow
+	err := row.Scan(&i.Pending, &i.Rejected)
+	return i, err
+}
+
 const pendingJobs = `-- name: PendingJobs :many
 SELECT j.id, j.title, j.company_name, j.description_text, j.location_text, j.remote_policy,
        j.countries, j.employment_type, j.salary_min, j.salary_max, j.salary_currency,
@@ -311,6 +341,42 @@ func (q *Queries) PendingJobs(ctx context.Context, arg PendingJobsParams) ([]Pen
 			&i.SalaryPeriod,
 			&i.ContentHash,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const profilesWithLatestRevision = `-- name: ProfilesWithLatestRevision :many
+SELECT p.id AS profile_id, coalesce(r.id, 0)::bigint AS revision_id, coalesce(r.revision, 0)::int AS revision
+FROM candidate_profiles p
+LEFT JOIN LATERAL (
+  SELECT id, revision FROM profile_revisions WHERE profile_id = p.id ORDER BY revision DESC LIMIT 1
+) r ON true
+ORDER BY p.id
+`
+
+type ProfilesWithLatestRevisionRow struct {
+	ProfileID  int64 `json:"profile_id"`
+	RevisionID int64 `json:"revision_id"`
+	Revision   int32 `json:"revision"`
+}
+
+// Every profile with its latest revision; 0 when it has none.
+func (q *Queries) ProfilesWithLatestRevision(ctx context.Context) ([]ProfilesWithLatestRevisionRow, error) {
+	rows, err := q.db.Query(ctx, profilesWithLatestRevision)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProfilesWithLatestRevisionRow
+	for rows.Next() {
+		var i ProfilesWithLatestRevisionRow
+		if err := rows.Scan(&i.ProfileID, &i.RevisionID, &i.Revision); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
