@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Changed
+- Matcher pinned to 0.6.0 (9d0b713): remote jobs that require citizenship, an active security clearance, or the right to work in a country you would need a visa for now fail `work_authorization` (matcher ADR 0008)
 - Go 1.27.5 and golang.org/x/net v0.64.0 (x/crypto v0.60.0 with it): GO-2026-7052 failed `govulncheck` in CI
 - Matcher pinned to 0.5.1 (987e2de): a remote job must admit your whole region ("remote, Japan" now needs relocation); postings in Japanese, Korean, Chinese, Thai or Cyrillic are recognized
 - Matcher pinned to 0.5.0 (d279dca): eligibility for profile v2 (languages, relocation, remote regions, visa sponsorship; matcher ADR 0006), linear-time eligibility regexes
